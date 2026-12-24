@@ -25,8 +25,8 @@
 // Load Dolibarr environment
 $res=0;
 // Try main.inc.php into web root known defined into CONTEXT_DOCUMENT_ROOT (not always defined)
-if (! $res && ! empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) $res=@include $_SERVER["CONTEXT_DOCUMENT_ROOT"]."/main.inc.php";
-// Try main.inc.php into web root detected using web root caluclated from SCRIPT_FILENAME
+if (! $res && ! empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) $res=@include str_replace("..", "", $_SERVER["CONTEXT_DOCUMENT_ROOT"])."/main.inc.php";
+// Try main.inc.php into web root detected using web root calculated from SCRIPT_FILENAME
 $tmp=empty($_SERVER['SCRIPT_FILENAME'])?'':$_SERVER['SCRIPT_FILENAME'];$tmp2=realpath(__FILE__); $i=strlen($tmp)-1; $j=strlen($tmp2)-1;
 while ($i > 0 && $j > 0 && isset($tmp[$i]) && isset($tmp2[$j]) && $tmp[$i]==$tmp2[$j]) { $i--; $j--; }
 if (! $res && $i > 0 && file_exists(substr($tmp, 0, ($i+1))."/main.inc.php")) $res=@include substr($tmp, 0, ($i+1))."/main.inc.php";
@@ -35,6 +35,9 @@ if (! $res && $i > 0 && file_exists(dirname(substr($tmp, 0, ($i+1)))."/main.inc.
 if (! $res && file_exists("../../main.inc.php")) $res=@include "../../main.inc.php";
 if (! $res && file_exists("../../../main.inc.php")) $res=@include "../../../main.inc.php";
 if (! $res) die("Include of main fails");
+/**
+ * @var Translate $langs
+ */
 
 require_once DOL_DOCUMENT_ROOT."/core/lib/admin.lib.php";
 
@@ -54,7 +57,8 @@ $langs->load("concatpdf@concatpdf");
 $help_url='';
 llxHeader('', '', $help_url);
 
-$linkback='<a href="'.DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1">'.$langs->trans("BackToModuleList").'</a>';
+$linkback = '<a href="'.DOL_URL_ROOT.'/admin/modules.php?restore_lastsearch_values=1">'.img_picto($langs->trans("BackToModuleList"), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans("BackToModuleList").'</span></a>';
+
 print_fiche_titre($langs->trans("ConcatPdfSetup"), $linkback, 'setup');
 
 $head = array();
@@ -84,16 +88,14 @@ print $langs->trans("AboutInfo").'<br>';
 
 print $langs->trans("MoreModules").'<br>';
 print '<br>';
-print $langs->trans("MoreModulesLink").'<br>';
 $url='https://www.dolistore.com/search.php?search_query=dolicloud';
-print '<a href="'.$url.'" target="_blank"><img border="0" width="180" src="'.DOL_URL_ROOT.'/theme/dolistore_logo.png"></a><br><br><br>';
+print '<a href="'.$url.'" target="_blank"><img border="0" width="180" alt="'.dol_escape_htmltag(dol_string_nohtmltag($langs->transnoentities("MoreModulesLink"))).'" src="'.DOL_URL_ROOT.'/theme/dolistore_logo.png"></a><br><br><br>';
 
 print '<br>';
 print $langs->trans("MoreCloudHosting").'<br>';
 print '<br>';
-print $langs->trans("MoreCloudHostingLink").'<br>';
 $url='https://www.dolicloud.com?origin=dolimods';
-print '<a href="'.$url.'" target="_blank"><img border="0" width="180" src="../img/dolicloud_logo.png"></a><br><br><br>';
+print '<a href="'.$url.'" target="_blank"><img border="0" width="180" alt="'.dol_escape_htmltag(dol_string_nohtmltag($langs->transnoentities("MoreCloudHostingLink"))).'" src="../img/dolicloud_logo.png"></a><br><br><br>';
 
 print '<br>';
 print $langs->trans("CompatibleWithDoliDroid").'<br>';

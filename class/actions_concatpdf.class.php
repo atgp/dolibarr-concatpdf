@@ -1,5 +1,5 @@
 <?php
-/* Copyright (C) 2011-2013	Laurent Destailleur	<eldy@users.sourceforge.net>
+/* Copyright (C) 2011-2025	Laurent Destailleur	<eldy@users.sourceforge.net>
  * Copyright (C) 2012		Regis Houssin		<regis.houssin@capnetworks.com>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -32,8 +32,12 @@ class ActionsConcatPdf
 	public $db;
 	public $error;
 	public $errors=array();
+	/**
+	 * @var string[]
+	 */
+	public $warnings = array();
 
-	// For Hookmanager return
+	// For HookManager return
 	public $resprints;
 	public $results = array();
 
@@ -62,7 +66,7 @@ class ActionsConcatPdf
 	 */
 	public function formBuilddocOptions($parameters, &$object)
 	{
-		global $langs, $user, $conf, $form;
+		global $langs, $conf, $form;
 
 		$langs->load("concatpdf@concatpdf");
 
@@ -102,16 +106,15 @@ class ActionsConcatPdf
 		$modulepart = $parameters['modulepart'];
 
 		// Defined $preselected value
-		//$preselected = (isset($object->extraparams['concatpdf'][0]) ? $object->extraparams['concatpdf'][0] : -1);	// string with the saved preselected string or -1
 		$arraypreselected = (isset($object->extraparams['concatpdf']) ? $object->extraparams['concatpdf'] : -1);	// array with the saved preselected string or -1
 
 		// Get $arraydefaultselection
 		$arraydefaultselection = array();
 		if (getDolGlobalString('CONCATPDF_PRESELECTED_MODELS')) {
 			// List of value key into setup -> value for modulepart
-			$altkey=array('proposal'=>'propal', 'order'=>'commande', 'invoice'=>'facture', 'supplier_order'=>'commande_fournisseur', 'invoice_order'=>'facture_fournisseur');
+			$altkey=array('proposal'=>'propal', 'order'=>'commande', 'invoice'=>'facture', 'supplier_order'=>'commande_fournisseur', 'supplier_invoice'=>'facture_fournisseur', 'invoice_order'=>'facture_fournisseur');
 
-			// $conf->global->CONCATPDF_PRESELECTED_MODELS may contains value of preselected model with format
+			// getDolGlobalString('CONCATPDF_PRESELECTED_MODELS') may contains value of preselected model with format
 			// propal:model1a,model1b;invoice:model2;...
 			$tmparray=explode(';', getDolGlobalString('CONCATPDF_PRESELECTED_MODELS'));
 			$tmparray2=array();
@@ -171,7 +174,7 @@ class ActionsConcatPdf
 			$out.='<div class="valignmiddle inline-block hideonsmartphone">'.$langs->trans("ConcatFile").'</div> ';
 
 			if (getDolGlobalString('CONCATPDF_MULTIPLE_CONCATENATION_ENABLED')) {
-				foreach($arraypreselected as $tmpkey => $tmpval) {
+				foreach ($arraypreselected as $tmpkey => $tmpval) {
 					$arraypreselected[$tmpkey] = preg_replace('/\.pdf$/i', '', $tmpval);
 				}
 				$out.='<div class="valignmiddle inline-block minwidth300imp">';
@@ -179,7 +182,7 @@ class ActionsConcatPdf
 				$out.='</div>';
 			} else {
 				$preselected = preg_replace('/\.pdf$/i', '', reset($arraypreselected));
-				$out.= '<!-- preselected value is '.$preselected.' (key to set preselected value in CONCATPDF_PRESELECTED_MODELS is '.$parameters['modulepart'].') -->';
+				$out.= '<!-- preselected value is '.dol_escape_htmltag($preselected).' (key to set preselected value in CONCATPDF_PRESELECTED_MODELS is '.dol_escape_htmltag($parameters['modulepart']).') -->';
 				$out.= $form->selectarray('concatpdffile', $morefiles, $preselected, 1, 0, 0);
 			}
 			$out.='</td></tr>';
@@ -238,26 +241,27 @@ class ActionsConcatPdf
 
 		// Includes default models if no model selection
 		if (empty($concatpdffile) && ! $formwassubmittedwithemptyselection) {
-			//var_dump($conf->global->CONCATPDF_PRESELECTED_MODELS);
+			//var_dump(getDolGlobalString('CONCATPDF_PRESELECTED_MODELS'));
 			if ($preselected == -1 && getDolGlobalString('CONCATPDF_PRESELECTED_MODELS')) {
-
 				// List of value key into setup -> value for modulepart
-				$altkey=array('proposal'=>'propal', 'order'=>'commande', 'invoice'=>'facture', 'supplier_order'=>'order_supplier', 'supplier_invoice'=>'invoice_supplier');
+				$altkey=array('proposal'=>'propal', 'order'=>'commande', 'invoice'=>'facture', 'supplier_order'=>'order_supplier', 'supplier_invoice'=>'invoice_supplier', 'contract'=>'contrat');
 
-				// $conf->global->CONCATPDF_PRESELECTED_MODELS may contains value of preselected model with format
-				// propal:model1a,model1b;invoice:model2;...
+				// getDolGlobalString('CONCATPDF_PRESELECTED_MODELS') may contains value of preselected model with format
+				// proposal:model1a,model1b;invoice:model2;...
 				$tmparray=explode(';', getDolGlobalString('CONCATPDF_PRESELECTED_MODELS'));
 				$tmparray2=array();
 				foreach ($tmparray as $val) {
 					$tmp=explode(':', $val);
-					if (! empty($tmp[1])) $tmparray2[$tmp[0]]=$tmp[1];
+					if (! empty($tmp[1])) {
+						$tmparray2[$tmp[0]]=$tmp[1];
+					}
 				}
-				foreach ($tmparray2 as $key => $val) {
+				foreach ($tmparray2 as $key => $val) {	// for example: $key is 'proposal' and value is 'model1a,model1b'
 					//var_dump($key.' - '.$altkey[$key].' - '.$val.' - '.$parameters['object']->element);
-					if (isset($parameters['object']->element) && ($parameters['object']->element == $key || $parameters['object']->element == $altkey[$key])) {
+					if (isset($parameters['object']->element) && ($parameters['object']->element == $key || (isset($altkey[$key]) && $parameters['object']->element == $altkey[$key]))) {
 						$tmpval = explode(',', $val);
-						foreach($tmpval as $val2) {
-							$concatpdffile[]=$val2;
+						foreach ($tmpval as $val2) {
+							$concatpdffile[] = preg_replace('/\.pdf$/i', '', $val2);
 						}
 					}
 				}
@@ -277,13 +281,17 @@ class ActionsConcatPdf
 			if ($parameters['object']->element == 'contract' || $parameters['object']->element == 'contrat')  $element='contracts';
 		}
 
+		// Keep only files that really exist into the concatpdf directory of the element (values may come from user input or extraparams)
+		$concatpdffile = $this->filterConcatFiles($concatpdffile, $element);
+
 		$filetoconcat1=array($parameters['file']);
 		$filetoconcat2=array();
 
 		if (! empty($concatpdffile) && $concatpdffile[0] != -1) {
+			$hidedetails = $hidedesc = $hideref = 0;
 			foreach ($concatpdffile as $concatfile) {
 				// We search which second file to add (or generate it if file to add as a name matching pdf__...modules)
-				if (preg_match('/^pdf_(.*)+\.modules/', $concatfile)) {
+				if (preg_match('/^pdf_.+\.modules$/', $concatfile)) {
 					// We will generate the file to concat
 					require_once DOL_DOCUMENT_ROOT."/core/lib/files.lib.php";
 
@@ -314,53 +322,72 @@ class ActionsConcatPdf
 
 			dol_syslog(get_class($this).'::afterPDFCreation '.join(',', $filetoconcat1).' - '.join(',', $filetoconcat2));
 
-			if (! empty($filetoconcat2) && ! empty($concatpdffile) && $concatpdffile != '-1') {
-				$filetoconcat = array_merge($filetoconcat1, $filetoconcat2);
+			$filetoconcat = array_merge($filetoconcat1, $filetoconcat2);
 
-				$formatarray = pdf_getFormat();
-				$format = array($formatarray['width'], $formatarray['height']);
+			$formatarray = pdf_getFormat();
+			$format = array($formatarray['width'], $formatarray['height']);
 
-				// Create empty PDF
-				$pdf=pdf_getInstance($format);
-				//$pdf->SetAutoPageBreak(1, 0);
-				if (class_exists('TCPDF')) {
-					$pdf->setPrintHeader(false);
-					$pdf->setPrintFooter(false);
-				}
-				$pdf->SetFont(pdf_getPDFFont($outputlangs));
+			// Create empty PDF
+			$pdf = pdf_getInstance($format);
+			//$pdf->SetAutoPageBreak(1, 0);
+			if (class_exists('TCPDF')) {
+				$pdf->setPrintHeader(false);
+				$pdf->setPrintFooter(false);
+			}
+			$pdf->SetFont(pdf_getPDFFont($outputlangs));
 
-				if (!empty($conf->global->MAIN_DISABLE_PDF_COMPRESSION)) {
-					$pdf->SetCompression(false);
-				}
-				//$pdf->SetCompression(false);
+			if (getDolGlobalString('MAIN_DISABLE_PDF_COMPRESSION')) {
+				$pdf->SetCompression(false);
+			}
+			//$pdf->SetCompression(false);
 
-				if (getDolGlobalString('CONCATPDF_MIXED_CONCATENATION_ENABLED')) {
-					$pagecount = $this->concatMixed($pdf, reset($filetoconcat1), $filetoconcat2);
-				} else {
-					$pagecount = $this->concat($pdf, $filetoconcat);
-				}
+			if (getDolGlobalString('CONCATPDF_MIXED_CONCATENATION_ENABLED')) {
+				$pagecount = $this->concatMixed($pdf, reset($filetoconcat1), $filetoconcat2);
+			} else {
+				$pagecount = $this->concat($pdf, $filetoconcat);
+			}
 
-				if ($pagecount > 0) {
-					$pdf->Output($filetoconcat1[0], 'F');
-					if (! empty($conf->global->MAIN_UMASK)) {
-						@chmod($file, octdec($conf->global->MAIN_UMASK));
+			if ($pagecount > 0) {
+				if (function_exists('pdfExtractMetadata')) {	// From Dolibarr v22
+					// Now we get the metadata keywords from the $sourcefile PDF (by parsing the binary PDF file) and use it to extract
+					// the page x in PAGESIGN=x into $propalsignonspecificpage
+					$keywords = pdfExtractMetadata($filetoconcat1[0], 'Keywords');
+					$subject = pdfExtractMetadata($filetoconcat1[0], 'Subject');
+					$author = pdfExtractMetadata($filetoconcat1[0], 'Author');
+					$creator = pdfExtractMetadata($filetoconcat1[0], 'Creator');
+
+					if (!preg_match('/^ERROR/', $keywords)) {
+						$pdf->setKeywords($keywords);
 					}
-					if (! empty($deltemp)) {
-						// Delete temp files
-						foreach ($deltemp as $dirtemp) {
-							dol_delete_dir_recursive($dirtemp);
-						}
+					if (!preg_match('/^ERROR/', $subject)) {
+						$pdf->setSubject($subject);
+					}
+					if (!preg_match('/^ERROR/', $author)) {
+						$pdf->setAuthor($author);
+					}
+					if (!preg_match('/^ERROR/', $creator)) {
+						$pdf->setCreator($creator);
 					}
 				}
-				if ($pagecount < 0) {
-					return -1;
-				}
 
-				// Save selected files into extraparams
-				$params['concatpdf'] = $concatpdffile;
-				if (is_object($parameters['object'])) {
-					$parameters['object']->extraparams = array_merge(is_array($parameters['object']->extraparams) ? $parameters['object']->extraparams : array(), $params);
+				$pdf->Output($filetoconcat1[0], 'F');
+				dolChmod($filetoconcat1[0]);
+
+				if (! empty($deltemp)) {
+					// Delete temp files
+					foreach ($deltemp as $dirtemp) {
+						dol_delete_dir_recursive($dirtemp);
+					}
 				}
+			}
+			if ($pagecount < 0) {
+				return -1;
+			}
+
+			// Save selected files into extraparams
+			$params['concatpdf'] = $concatpdffile;
+			if (is_object($parameters['object'])) {
+				$parameters['object']->extraparams = array_merge(is_array($parameters['object']->extraparams) ? $parameters['object']->extraparams : array(), $params);
 			}
 		} else {
 			// Remove extraparams for concatpdf
@@ -370,10 +397,121 @@ class ActionsConcatPdf
 		}
 
 		if (is_object($parameters['object']) && method_exists($parameters['object'], 'setExtraParameters')) {
-			$result = $parameters['object']->setExtraParameters();
+			$parameters['object']->setExtraParameters();
 		}
 
 		return $ret;
+	}
+
+	// phpcs:disable PEAR.NamingConventions.ValidFunctionName.ScopeNotCamelCaps
+	/**
+	 * Hook AddSignature (context 'onlinesign').
+	 *
+	 * When extra PDFs (typically T&Cs) have been concatenated after the proposal
+	 * PDF by this module, the online signature placement falls on the last page
+	 * of the final PDF — i.e. the last appended document — instead of the
+	 * signature box on the proposal itself.
+	 *
+	 * This handler counts the appended pages and sets PROPAL_SIGNATURE_ON_SPECIFIC_PAGE
+	 * to a negative value (= count from end), so the standard signature flow
+	 * places the stamp on the last page of the proposal. Returns 0 to keep the
+	 * default flow running with the corrected target page.
+	 *
+	 * No-op when nothing has been concatenated, when the object is not a
+	 * proposal, when the mixed (interleaved) concatenation mode is enabled, or
+	 * when the appended documents are dynamic templates whose page count cannot
+	 * be determined without regeneration.
+	 *
+	 * @param   array   $parameters     Hook parameters ('sourcefile', 'newpdffilename')
+	 * @param   object  $object         Signed object (Propal expected)
+	 * @param   string  $action         Current action
+	 * @return  int                     0 = continue default, <0 = KO, >0 = replace default
+	 */
+	public function AddSignature($parameters, &$object, &$action)
+	{
+		// phpcs:enable
+		global $conf;
+
+		if (!is_object($object) || $object->element !== 'propal') {
+			return 0;
+		}
+		if (empty($object->extraparams['concatpdf']) || !is_array($object->extraparams['concatpdf'])) {
+			return 0;
+		}
+		// Mixed mode interleaves proposal/T&C pages, so "count from end" no longer
+		// matches the last proposal page. Bail out and rely on legacy placement.
+		if (getDolGlobalString('CONCATPDF_MIXED_CONCATENATION_ENABLED')) {
+			dol_syslog(get_class($this).'::AddSignature mixed concatenation enabled, skipping signature realignment', LOG_INFO);
+			return 0;
+		}
+
+		$appendedPages = 0;
+		$reader = pdf_getInstance();
+
+		foreach ($this->filterConcatFiles($object->extraparams['concatpdf'], 'proposals') as $concatfile) {
+			if ($concatfile === '' || $concatfile === '-1') {
+				continue;
+			}
+			// Dynamic templates would need to be regenerated to be counted; bail out
+			// and let the legacy "last page" placement apply rather than guess wrong.
+			if (preg_match('/^pdf_(.*)+\.modules/', $concatfile)) {
+				dol_syslog(get_class($this).'::AddSignature dynamic concat template "'.$concatfile.'" not measurable, skipping signature realignment', LOG_WARNING);
+				return 0;
+			}
+			$appendedFile = $conf->concatpdf->dir_output.'/proposals/'.$concatfile.(preg_match('/\.pdf$/i', $concatfile) ? '' : '.pdf');
+			if (!dol_is_file($appendedFile)) {
+				dol_syslog(get_class($this).'::AddSignature appended file not found "'.$appendedFile.'"', LOG_WARNING);
+				continue;
+			}
+			$pages = $reader->setSourceFile($appendedFile);
+			if ($pages > 0) {
+				$appendedPages += $pages;
+			}
+		}
+
+		if ($appendedPages > 0) {
+			// Negative value = count from end. Last proposal page = pagecount - appendedPages.
+			$conf->global->PROPAL_SIGNATURE_ON_SPECIFIC_PAGE = -$appendedPages;
+			dol_syslog(get_class($this).'::AddSignature realigning online signature, target page set to -'.$appendedPages);
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Return the list of files to concat, keeping only names of files that exist into the concatpdf directory of the element.
+	 * This prevents path traversal or inclusion of any other file.
+	 *
+	 * @param	mixed	$concatpdffile	Array (or string) of file names, without directory
+	 * @param	string	$element		Subdirectory of the element ('proposals', 'invoices', ...)
+	 * @return	string[]				Array of allowed file names
+	 */
+	private function filterConcatFiles($concatpdffile, $element)
+	{
+		global $conf;
+
+		$result = array();
+		if (empty($element) || empty($concatpdffile)) {
+			return $result;
+		}
+		if (! is_array($concatpdffile)) {
+			$concatpdffile = array($concatpdffile);
+		}
+		$dir = $conf->concatpdf->dir_output.'/'.$element;
+		foreach ($concatpdffile as $concatfile) {
+			if (! is_string($concatfile) || $concatfile === '' || $concatfile !== basename($concatfile) || strpos($concatfile, '..') !== false || strpos($concatfile, '\\') !== false) {
+				continue;
+			}
+			if (preg_match('/^pdf_.+\.modules$/', $concatfile)) {
+				$file = $dir.'/'.$concatfile.'.php';
+			} else {
+				$file = $dir.'/'.$concatfile.(preg_match('/\.pdf$/i', $concatfile) ? '' : '.pdf');
+			}
+			if (is_file($file)) {
+				$result[] = $concatfile;
+			}
+		}
+		return $result;
 	}
 
 	/**
@@ -381,23 +519,32 @@ class ActionsConcatPdf
 	 *
 	 * @param 	PDF		$pdf    Pdf
 	 * @param 	array	$files  Array of files to concat.
-	 * @return	int				Number of files
+	 * @return	int				Number of pages added, -1 if error
 	 */
 	public function concat(&$pdf, $files)
 	{
 		require_once DOL_DOCUMENT_ROOT."/core/lib/files.lib.php";
 		$pagecount = 0;
 
-		foreach ($files as $file) {
-			if ($file == '/home/ldestailleur/git/dolibarr_16.0/documents/concatpdf/invoices/FA1803-0795.pdf') {
+		foreach ($files as $file) {		// Loop on each files: First is original, second is the file to concact.
+			/*if ($file == DOL_DATA_ROOT.'/concatpdf/invoices/FA1803-0795.pdf') {
 				continue;
-			}
+			}*/
 			if (dol_is_file($file)) {	// We ignore file if not found so if file has been removed we can still generate the PDF.
 				$pagecounttmp = $pdf->setSourceFile($file);
 				if ($pagecounttmp) {
 					for ($i = 1; $i <= $pagecounttmp; $i++) {
 						try {
-							$tplidx = $pdf->ImportPage($i);
+							$tplidx = $pdf->ImportPage($i, '/BleedBox');
+
+							$s = $pdf->getTemplatesize($tplidx);
+							$pdf->AddPage($s['h'] > $s['w'] ? 'P' : 'L');
+
+							if (method_exists($pdf, 'setPageFormatFromTemplatePage')) {		// For TCPDI 1.1
+								$pdf->setPageFormatFromTemplatePage(1, $s['h'] > $s['w'] ? 'P' : 'L');
+							}
+
+							$pdf->useTemplate($tplidx);
 
 							// TODO Read /Annot to get links and save same after useTemplate
 							/*
@@ -467,13 +614,6 @@ class ActionsConcatPdf
 								$tpl['links'] = $links;
 							}
 							*/
-
-							$s = $pdf->getTemplatesize($tplidx);
-							$pdf->AddPage($s['h'] > $s['w'] ? 'P' : 'L');
-							$pdf->useTemplate($tplidx);
-
-
-							// apply links from the template
 							/*
 							$tpl =& $this->tpls[$tplidx];
 							if (isset($tpl['links'])) {
@@ -488,6 +628,10 @@ class ActionsConcatPdf
 								}
 							}
 							*/
+							// Apply links from the template
+							if (method_exists($pdf, 'importAnnotations')) {		// For TCPDI 1.1
+								$pdf->importAnnotations($i);
+							}
 						} catch (Exception $e) {
 							dol_syslog("Error when manipulating some PDF by concatpdf: ".$e->getMessage(), LOG_ERR);
 							$this->error = $e->getMessage();
@@ -511,16 +655,17 @@ class ActionsConcatPdf
 	/**
 	 * Concat PDF files in mixed mode (only on back pages)
 	 *
-	 * @param 	PDF		$pdf    Pdf
-	 * @param 	array	$files  Array of files to concat.
-	 * @return	int				Number of files
+	 * @param 	PDF		$pdf    	Pdf
+	 * @param 	string	$mainpdf	Path of the main PDF file, whose pages are the front pages
+	 * @param 	array	$files  	Array of files to concat on the back pages
+	 * @return	int					Number of pages of the main PDF, -1 if error
 	 */
-	function concatMixed(&$pdf, $mainpdf, $files)
+	public function concatMixed(&$pdf, $mainpdf, $files)
 	{
 		$totalcgupagecount = $pagecount = 0;
 		$cgupage = [];
 		foreach ($files as $file) {
-			if (dol_is_file($file)) {	// We ignore file if not found so if ile has been removed we can still generate the PDF.
+			if (dol_is_file($file)) {	// We ignore file if not found so if file has been removed we can still generate the PDF.
 				$pagecounttmp = $pdf->setSourceFile($file);
 				for ($i = 1; $i <= $pagecounttmp; $i++) {
 					$totalcgupagecount++;
@@ -541,7 +686,7 @@ class ActionsConcatPdf
 					$pdf->useTemplate($tplidx);
 
 					//back
-					if($currentcgupagenum < $totalcgupagecount) {
+					if ($currentcgupagenum < $totalcgupagecount) {
 						$pdf->setSourceFile($cgupage[$currentcgupagenum]);
 						$tplidx = $pdf->ImportPage($currentcgupagenum);
 						$s = $pdf->getTemplatesize($tplidx);
@@ -580,6 +725,7 @@ class ActionsConcatPdf
 	// Add methods to complete the import and useTemplate
 
 	// default maxdepth prevents an infinite recursion on malformed PDFs (not theoretical, actually found in the wild)
+	/*
 	function resolve(&$parser, $smt, $maxdepth=10) {
 		if ($maxdepth == 0)
 			return $smt;
@@ -611,15 +757,16 @@ class ActionsConcatPdf
 				return $smt;
 			}
 	}
-
+	*/
 
 	/**
 	 * Resolve an object
 	 *
-	 * @param object $c pdf_context
-	 * @param array $obj_spec The object-data
-	 * @param boolean $encapsulate Must set to true, cause the parsing and fpdi use this method only without this para
+	 * @param object 	$c 				pdf_context
+	 * @param array 	$obj_spec 		The object-data
+	 * @param bool		$encapsulate 	Must set to true, cause the parsing and fpdi use this method only without this para
 	 */
+	/*
 	function pdf_resolve_object(&$c, $obj_spec, $encapsulate = true, $parser) {
 		// Exit if we get invalid data
 		if (!is_array($obj_spec)) {
@@ -676,7 +823,7 @@ class ActionsConcatPdf
 					while(1) {
 						$value = $parser->pdf_read_value($c);
 						if ($value === false || count($result) > 4) {
-							// in this case the parser coudn't find an endobj so we break here
+							// in this case the parser could not find an endobj so we break here
 							break;
 						}
 
@@ -699,14 +846,16 @@ class ActionsConcatPdf
 			return $obj_spec;
 		}
 	}
+	*/
 
-   /**
-    * findPageNoForRef
-    *
-    * @param  mixed    $parser     Parser
-    * @param  string   $pageRef    Page Ref
-    * @return int                  Return <0 if error
-    */
+	/**
+	* findPageNoForRef
+	*
+	* @param  mixed    $parser     Parser
+	* @param  string   $pageRef    Page Ref
+	* @return int                  Return <0 if error
+	*/
+	/*
 	function findPageNoForRef(&$parser, $pageRef) {
 		$ref_obj = $pageRef[1]; $ref_gen = $pageRef[2];
 
@@ -719,5 +868,5 @@ class ActionsConcatPdf
 
 		return -1;
 	}
-
+	*/
 }
